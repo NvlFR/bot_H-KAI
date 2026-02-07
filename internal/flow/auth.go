@@ -19,6 +19,7 @@ func (w *Worker) saveCookieToDisk() {
 	for _, c := range cookies {
 		if c.Name == "GDS" {
 			ioutil.WriteFile("active_cookie.txt", []byte(c.Value), 0644)
+			ioutil.WriteFile("active_user.txt", []byte(w.Account.Username), 0644)
 			break
 		}
 	}

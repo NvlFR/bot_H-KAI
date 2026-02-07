@@ -47,6 +47,12 @@ type TaskConfig struct {
 	// Context
 	Email      string
 	WorkerName string
+	
+	// Scheduler
+	ScheduleTime string // HH:mm:ss or HH:mm
+	
+	// Telegram
+	ChatID string
 }
 
 type PassengerData struct {
@@ -131,7 +137,7 @@ func (w *Worker) Search() ([]interface{}, error) {
 
 	dataList, ok := parsed["data"].([]interface{})
 	if !ok || len(dataList) == 0 {
-		fmt.Printf("[DEBUG] API get-rails returned 0 trains. Origin: %s, Des: %s, Date: %s. \nJSON: %s\n", w.Config.Origin, w.Config.Destination, w.Config.Date, string(res[:utils.Min(len(res), 100)]))
+	// fmt.Printf("[DEBUG] API get-rails returned 0 trains...\n")
 		return nil, nil 
 	}
 	
@@ -147,7 +153,7 @@ func (w *Worker) Search() ([]interface{}, error) {
 	}
 
 	if transporterId == "" {
-		fmt.Printf("[DEBUG] No Valid Transporter ID found in get-rails.\n")
+		// fmt.Printf("[DEBUG] No Valid Transporter ID found in get-rails.\n")
 		return nil, nil // API Error or Empty
 	}
 	
@@ -185,7 +191,7 @@ func (w *Worker) Search() ([]interface{}, error) {
 		return nil, nil
 	}
 	
-	fmt.Printf("[DEBUG] Phase 2 Success. Received %d Schedules.\n", len(scheduleList))
+	// fmt.Printf("[DEBUG] Phase 2 Success. Received %d Schedules.\n", len(scheduleList))
 
 	return scheduleList, nil
 }
@@ -326,6 +332,40 @@ func (w *Worker) RunBookingLoop() {
 
 // RunSearchAndBookLoop performs Search -> Match -> Book (SNIPER MODE)
 func (w *Worker) RunSearchAndBookLoop() {
+	// SCHEDULER LOGIC
+	// SCHEDULER LOGIC
+	if w.Config.ScheduleTime != "" {
+		// Try parsing HH:mm:ss first
+		targetTime, err := time.Parse("15:04:05", w.Config.ScheduleTime)
+		if err != nil {
+			// Fallback to HH:mm
+			targetTime, err = time.Parse("15:04", w.Config.ScheduleTime)
+		}
+		
+		if err == nil {
+			now := time.Now()
+			// Set target to today's date with parsed time
+			target := time.Date(now.Year(), now.Month(), now.Day(), targetTime.Hour(), targetTime.Minute(), targetTime.Second(), 0, now.Location())
+			
+			// If target is in the past, assume tomorrow
+			if target.Before(now) {
+				target = target.Add(24 * time.Hour)
+			}
+			
+			utils.Eco(fmt.Sprintf("\n[SCHEDULER] Worker %s queued for launch at %s\n", w.Config.WorkerName, target.Format("15:04:05")), 0)
+			
+			for {
+				remaining := time.Until(target)
+				if remaining <= 0 {
+					break
+				}
+				fmt.Printf("\r[WAITING] T-Minus: %s   ", utils.FormatDuration(remaining))
+				time.Sleep(1 * time.Second)
+			}
+			fmt.Println("\n[LAUNCH] GO GO GO!")
+		}
+	}
+
 	utils.Eco(fmt.Sprintf("\nWorker %s STARTED SNIPER MODE (H-46)\nTarget: %s (%s %s)\n", w.Config.WorkerName, w.Config.TrainCode, w.Config.TrainClass, w.Config.TrainSubClass), 0)
 
 	var target map[string]interface{}
@@ -353,6 +393,14 @@ func (w *Worker) RunSearchAndBookLoop() {
 
 		schedules, err := w.Search()
 		if err != nil {
+			errStr := err.Error()
+			// Handle Server Crash (00:00 Scenario)
+			if strings.Contains(errStr, "500 Internal") || strings.Contains(errStr, "502 Bad Gateway") || strings.Contains(errStr, "504 Gateway Time-out") || strings.Contains(errStr, "invalid json") {
+				fmt.Printf("[%s] %sSERVER CRASH/DOWN! Sleeping 5s...%s\n", time.Now().Format("15:04:05"), utils.ColorRed, utils.ColorReset)
+				time.Sleep(5 * time.Second)
+				continue
+			}
+			
 			// Print only if real error, not just empty
 			fmt.Printf("[%s] Search Error: %v\n", time.Now().Format("15:04:05"), err)
 		}
@@ -412,6 +460,8 @@ func (w *Worker) RunSearchAndBookLoop() {
 	w.SelectedSchedule = target
 	utils.Eco(fmt.Sprintf("\n[%s] ENTERING BOOKING RAGE MODE...\n", time.Now().Format("15:04:05")), 0)
 
+	bookingAttempts := 0
+
 	for {
 		// Check Stop Signal
 		if w.StopChan != nil {
@@ -420,6 +470,14 @@ func (w *Worker) RunSearchAndBookLoop() {
 				return
 			default:
 			}
+		}
+
+		// Proactive Rotation Logic (Every 3 Attempts)
+		bookingAttempts++
+		if bookingAttempts > 0 && bookingAttempts%3 == 0 {
+			timestamp := time.Now().Format("15:04:05")
+			fmt.Printf("[%s] %sAuto-Rotation (3 Requests)...%s\n", timestamp, utils.ColorYellow, utils.ColorReset)
+			w.rotateCaller()
 		}
 
 		// Execute Booking
@@ -475,24 +533,22 @@ func (w *Worker) HandleBookingResponse(resp string, err error) bool {
 		arr := fmt.Sprintf("%v", sched["ARV_DATETIME"])
 		fare := fmt.Sprintf("%v", sched["ADULT_FARE"])
 		
-		psgList := ""
-		nikList := ""
+		// Format Passengers List
+		psgBlock := ""
 		for _, p := range w.Passengers.Adults {
-			psgList += p.Name + ", "
-			nikList += p.Identity + ", "
+			psgBlock += fmt.Sprintf(" - %s | %s\n", p.Identity, p.Name)
 		}
 		
 		expTime := time.Now().Add(30 * time.Minute).Format("02 January pukul 15:04")
 		
-		msg := fmt.Sprintf("NOTIFIKASI BOT GDSID\n\nkode booking: %s\n\n\nPemesan: %s\nEmail: %s\n\n\nKereta: %s (%s)\nBerangkat: %s\nSampai: %s\nHarga per tiket: %s\n\n\ndari %s ke %s\n\n\npemumpang: %s\nNIk: %s\n\nExpired: %s",
+		msg := fmt.Sprintf("NOTIFIKASI WORKER %s\nGDS CODE: %s\nkode booking: %s\nKereta: %s (%s)\nBerangkat: %s\nSampai: %s\nHarga per tiket: %s\nTrip: %s-%s\nPassengers: \n%s\nExpired: %s",
+			w.Config.WorkerName, 
+			code, // GDS CODE is actually the 'code' from booking result. PNR is GetBookingCode result.
 			pnr,
-			w.Passengers.CallerName,
-			w.Passengers.CallerEmail,
 			trainName, trainClass,
 			dep, arr, fare,
 			w.Config.Origin, w.Config.Destination,
-			strings.TrimSuffix(psgList, ", "),
-			strings.TrimSuffix(nikList, ", "),
+			psgBlock,
 			expTime,
 		)
 		
@@ -507,32 +563,15 @@ func (w *Worker) HandleBookingResponse(resp string, err error) bool {
 		fmt.Printf("[%s] %sRate Limit! Cooldown 10s...%s\n", timestamp, utils.ColorYellow, utils.ColorReset)
 		time.Sleep(10 * time.Second)
 	} else if strings.Contains(errStr, "Reach Rate Limit") {
-		delay := 120 // Default according to user image/log
-		if strings.Contains(errStr, "waiting delay in") {
-			parts := strings.Split(errStr, "waiting delay in")
-			if len(parts) > 1 {
-				numStr := strings.TrimSuffix(strings.TrimSpace(parts[1]), "second")
-				if d, err := strconv.Atoi(numStr); err == nil {
-					delay = d
-				}
-			}
-		}
-		fmt.Printf("[%s] %sRATE LIMIT DETECTED! Sleeping for %d seconds...%s\n", timestamp, utils.ColorYellow, delay, utils.ColorReset)
-		time.Sleep(time.Duration(delay) * time.Second)
+		// AGGRESSIVE MODE: DO NOT SLEEP 120s!
+		// Logic: If one account/IP is rate limited, try to look like a new person immediately.
+		fmt.Printf("[%s] %sRATE LIMIT DETECTED! Aggressive Bypass -> Rotating Identity...%s\n", timestamp, utils.ColorYellow, utils.ColorReset)
+		w.rotateCaller()
+		time.Sleep(1 * time.Second)
 	} else if strings.Contains(errStr, "booking dengan tidak normal") {
 		// ABNORMAL BOOKING DETECTION -> ROTATE IDENTITY
 		fmt.Printf("[%s] %sABNORMAL DETECTED! Rotating Caller Data...%s\n", timestamp, utils.ColorYellow, utils.ColorReset)
-		
-		newName := utils.RandomName()
-		newPhone := "08" + utils.RandomDigits(10)
-		w.Passengers.CallerName = newName
-		w.Passengers.CallerPhone = newPhone
-		
-		fmt.Printf("[%s] New Caller: %s | %s\n", timestamp, newName, newPhone)
-		
-		// Optional: delay slightly to let rotation sink in?
-		time.Sleep(1 * time.Second)
-		
+		w.rotateCaller()
 	} else {
 		if errStr == "" {
 			fmt.Printf("[%s] Failed (Unknown): %s\n", timestamp, resp)
@@ -570,14 +609,36 @@ func (w *Worker) GetBookingCode(gdsCode string) string {
 }
 
 func (w *Worker) SendTelegram(msg string) {
-	if w.Account.ChatID == "" { return }
+	// fmt.Printf("DEBUG: SendTelegram Triggered. Token: 702... ChatID: %s\n", w.Account.ChatID)
+	if w.Account.ChatID == "" { 
+		fmt.Println("Warning: ChatID is EMPTY. Notification skipped.")
+		return 
+	}
 	token := "7029497078:AAEitqHNlHl6N3k-PkwdVeoR1fKrcq0MzeY"
 	
 	data := url.Values{}
 	data.Set("chat_id", w.Account.ChatID)
 	data.Set("text", msg)
 	
-	http.PostForm("https://api.telegram.org/bot"+token+"/sendMessage", data)
+	resp, err := http.PostForm("https://api.telegram.org/bot"+token+"/sendMessage", data)
+	if err != nil {
+		fmt.Printf("Telegram Error: %v\n", err)
+	} else {
+		// body, _ := ioutil.ReadAll(resp.Body)
+		// fmt.Printf("Telegram Resp: %s\n", string(body))
+		resp.Body.Close()
+	}
+}
+
+func (w *Worker) rotateCaller() {
+	newName := utils.RandomName()
+	newPhone := "08" + utils.RandomDigits(10)
+	w.Passengers.CallerName = newName
+	w.Passengers.CallerPhone = newPhone
+	
+	fmt.Printf("[ROTATION] New Caller Identity: %s | %s\n", newName, newPhone)
+	// Add delay to ensure system sync
+	time.Sleep(500 * time.Millisecond)
 }
 
 // WatchLogoutSignal runs in background to catch kill switch
@@ -586,7 +647,7 @@ func WatchLogoutSignal() {
 		if _, err := os.Stat("logout.lock"); err == nil {
 			fmt.Println("Logout signal received. Tabs closing...")
 			ppid := os.Getppid()
-			fmt.Printf("Logout signal. Killing Parent PID: %d\n", ppid)
+			fmt.Printf("Logout signal received. Closing...\n")
 			
 			if runtime.GOOS == "windows" {
 				exec.Command("taskkill", "/F", "/PID", fmt.Sprintf("%d", ppid)).Run()

@@ -31,6 +31,8 @@ func main() {
 	delay := flag.Int("delay", 0, "Legacy Delay")
 	
 	loadPath := flag.String("load", "", "Load worker config from JSON")
+	scheduleTime := flag.String("time", "", "Schedule Time HH:mm:ss")
+	chatID := flag.String("chatid", "", "Telegram Chat ID")
 
 	flag.Parse()
 
@@ -51,6 +53,8 @@ func main() {
 				Email: *email,
 				WorkerName: *workerName,
 				Delay: *delay,
+				ScheduleTime: *scheduleTime,
+				ChatID: *chatID,
 			}
 			ui.RunWorker(cfg)
 		}

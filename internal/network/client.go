@@ -22,7 +22,7 @@ func NewClient() *Client {
 	jar, _ := cookiejar.New(nil)
 	
 	netClient := &http.Client{
-		Timeout: 60 * time.Second,
+		Timeout: 120 * time.Second,
 		Jar:     jar,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // Mimic SSL_VERIFYPEER false

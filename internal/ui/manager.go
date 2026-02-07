@@ -28,6 +28,7 @@ func RunManager() {
 	var activeAccount *config.Account
 
 	// 1. Account Manager Loop
+	ACCOUNT_PICKER:
 	for {
 		utils.Eco(fmt.Sprintf("\n%s=== ACCOUNT MANAGER V1013 (LOGIC FIX) ===%s\n", utils.ColorPurple, utils.ColorReset), 0)
 		fmt.Println("Pilih Akun:")
@@ -71,9 +72,23 @@ func RunManager() {
 			
 			// Check for existing session
 			cookieBytes, err := ioutil.ReadFile("active_cookie.txt")
+			userBytes, err2 := ioutil.ReadFile("active_user.txt")
+			
 			if err == nil && len(cookieBytes) > 0 {
-				cookieStr := string(cookieBytes) // Clean newline if needed
+				cookieStr := string(cookieBytes)
 				cookieStr = strings.TrimSpace(cookieStr)
+				
+				// Validate User Identity
+				if err2 == nil {
+					activeUser := strings.TrimSpace(string(userBytes))
+					if activeUser != activeAccount.Username {
+						fmt.Printf("[%s] DIFFERENT ACCOUNT DETECTED! (Last: %s, Current: %s)\n", utils.ColorYellow, activeUser, activeAccount.Username)
+						fmt.Println("Switching Account... (OTP Required)")
+						os.Remove("active_cookie.txt")
+						os.Remove("active_user.txt")
+						goto FORCE_LOGIN
+					}
+				}
 				
 				wCheck := flow.NewWorker(0, *activeAccount, flow.TaskConfig{})
 				wCheck.SetCookie(cookieStr)
@@ -82,10 +97,10 @@ func RunManager() {
 				if err := wCheck.CheckSession(); err == nil {
 					fmt.Printf("%sValid! Resuming...%s\n", utils.ColorGreen, utils.ColorReset)
 					break
-				} else {
-					fmt.Printf("%sExpired/Invalid (%v). Re-login...%s\n", utils.ColorRed, err, utils.ColorReset)
 				}
 			}
+
+			FORCE_LOGIN:
 
 			// LOGIN LOGIC (Fallback)
 			worker := flow.NewWorker(0, *activeAccount, flow.TaskConfig{})
@@ -159,7 +174,7 @@ func RunManager() {
 			fmt.Println("\nlaunching for worker")
 			fmt.Println("\nsetelah worker launching, tab master ini akan kembali ke menu utama")
 
-			spawnWorkerV2(workerName, origin, destination, dateInput, strconv.Itoa(adultQtyStr), strconv.Itoa(infantQtyStr), trainCode, trainClass, trainSubClass, inputEmail)
+			spawnWorkerV2(workerName, origin, destination, dateInput, strconv.Itoa(adultQtyStr), strconv.Itoa(infantQtyStr), trainCode, trainClass, trainSubClass, inputEmail, activeAccount.ChatID)
 
 		case 2:
 			// LIST WORKER
@@ -215,13 +230,21 @@ func RunManager() {
 			ioutil.WriteFile("logout.lock", []byte("shutdown"), 0644)
 			
 			// Give time for workers to suicide
-			time.Sleep(3 * time.Second)
+			time.Sleep(2 * time.Second)
 			
 			// Cleanup
 			os.Remove("logout.lock")
 			os.Remove("active_cookie.txt") // Clear session
+			os.Remove("active_user.txt")   // Clear user binding
 			fmt.Println("Berhasil Logout. Tabs closed.")
-			os.Exit(0)
+			
+			// Return to Account Picker
+			// We can't easily break 2 loops from switch without label or flag.
+			// Let's use goto/label or return to restart RunManager?
+			// RunManager is a function. If we return, main exits? 
+			// Check main.go first. Assuming main calls RunManager once.
+			// Better use label.
+			goto ACCOUNT_PICKER
 		}
 	}
 }
@@ -248,7 +271,7 @@ func spawnLoader(jsonFile string) {
 	cmd.Start()
 }
 
-func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, email string) {
+func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, email, chatid string) {
 	// Get safe binary path
 	bin, err := os.Executable()
 	if err != nil {
@@ -268,6 +291,7 @@ func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, e
 		"-class", class,
 		"-subclass", subclass,
 		"-email", email,
+		"-chatid", chatid,
 	}
 
 	var cmd *exec.Cmd

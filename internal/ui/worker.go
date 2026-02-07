@@ -76,6 +76,8 @@ func RunWorker(cfg flow.TaskConfig) {
 	
 	saveList := "n"
 	if PromptYN("add to list?") { saveList = "y" }
+	// 6. Config Setup
+	cfg.ScheduleTime = targetTimeStr
 
 	if saveList == "y" {
 		state := struct{
@@ -101,38 +103,16 @@ func RunWorker(cfg flow.TaskConfig) {
 	// We need to load cookie
 	cookieBytes, _ := ioutil.ReadFile("active_cookie.txt")
 	cookieStr := string(cookieBytes)
-	acc := config.Account{Email: cfg.Email} // Dummy account struct
+	acc := config.Account{Email: cfg.Email, ChatID: cfg.ChatID} // Dummy account struct with ChatID
 	worker := flow.NewWorker(1, acc, cfg)
 	worker.SetCookie(cookieStr)
 	worker.Passengers = passengers
 
-	// 6. Wait for Timer
+	// 6. Config Setup
+	cfg.ScheduleTime = targetTimeStr
+
 	if bgMode == "y" {
 		fmt.Println("Background mode not fully implemented yet in OS. Running here...")
-	}
-
-	if targetTimeStr != "" {
-		fmt.Printf("menunggu untuk jam booking %s....\n", targetTimeStr)
-		// Parse target time
-		for {
-			now := time.Now()
-			// Parse HH:mm:ss for TODAY
-			target, err := time.Parse("15:04:05", targetTimeStr)
-			if err != nil {
-				fmt.Println("Invalid time format. Starting immediately.")
-				break
-			}
-			targetDate := time.Date(now.Year(), now.Month(), now.Day(), target.Hour(), target.Minute(), target.Second(), 0, now.Location())
-			
-			if now.After(targetDate) {
-				break
-			}
-			
-			timeLeft := targetDate.Sub(now)
-			fmt.Printf("\rCountdown: %v   ", timeLeft.Round(time.Second))
-			time.Sleep(500 * time.Millisecond)
-		}
-		fmt.Println("")
 	}
 
 	// 7. Start Spam (H-46 Mode: Search & Book Loop)
@@ -183,28 +163,19 @@ func RunWorkerFromLoad(path string) {
 	
 	// Initialize
 	cookieBytes, _ := ioutil.ReadFile("active_cookie.txt")
-	acc := config.Account{Email: cfg.Email}
+	acc := config.Account{Email: cfg.Email, ChatID: cfg.ChatID}
+	
+	// Legacy Support: Map state.TargetTime to cfg.ScheduleTime
+	if state.TargetTime != "" && cfg.ScheduleTime == "" {
+		cfg.ScheduleTime = state.TargetTime
+	}
+
 	worker := flow.NewWorker(1, acc, cfg)
 	worker.SetCookie(string(cookieBytes))
 	worker.Passengers = state.Passengers
 
-	// Wait Timer
-	if state.TargetTime != "" {
-		fmt.Printf("Resuming timer for %s...\n", state.TargetTime)
-		for {
-			now := time.Now()
-			target, err := time.Parse("15:04:05", state.TargetTime)
-			if err != nil { break }
-			
-			targetDate := time.Date(now.Year(), now.Month(), now.Day(), target.Hour(), target.Minute(), target.Second(), 0, now.Location())
-			if now.After(targetDate) { break }
-			
-			timeLeft := targetDate.Sub(now)
-			fmt.Printf("\rCountdown: %v   ", timeLeft.Round(time.Second))
-			time.Sleep(500 * time.Millisecond)
-		}
-		fmt.Println("")
-	}
+	// DELEGATE SCHEDULER TO WORKER.GO (Centralized Logic)
+	// We do not wait here anymore. worker.RunSearchAndBookLoop will handle it.
 
 	// Start Spam
 	fmt.Printf("[%s] worker %s resume spam\n", time.Now().Format("15:04:05"), cfg.WorkerName)
