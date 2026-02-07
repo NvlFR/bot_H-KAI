@@ -1,0 +1,41 @@
+=== PANDUAN PENGGUNAAN BOT H-KAI (GDS) V1013 (LOGIC FIX EDITION) ===
+
+1. PERSIAPAN
+   - Pastikan file 'bot_app.exe' dan 'start.bat' ada di folder yang sama.
+   - Koneksi internet harus stabil (disarankan pakai VPS/RDP).
+
+2. CARA MENJALANKAN
+   - Double click file 'start.bat'.
+   - JANGAN close jendela utama (Manager). Ini pusat kontrolnya.
+
+3. LOGIN & AKUN
+   - Masukkan Username & Password GDS.
+   - Masukkan Chat ID Telegram (untuk notif tiket).
+
+4. CARA SETTING "WAR" (New Feature: Blind Booking)
+   - Di Menu Utama, pilih "1. Add New Worker".
+   - **Stasiun**: Pilih nomor index dari tabel.
+   - **Manual Input Kereta** (KHUSUS H-46 / JADWAL BELUM MUNCUL):
+     * **Kode Kereta (Transporter No)**: INPUT ANGKA SAJA (Lihat kolom Transporter No).
+       - Contoh: Ketik `106` (untuk Gajahwong), atau `284` (untuk Kereta Lain).
+       - JANGAN input nama kereta!
+     * **Kelas**: Input EKO / EKS / BIS.
+     * **Subkelas**: Input C / A / Q / H, dll.
+   - **Launch**: Bot akan membuka Jendela Baru (Worker Window).
+
+5. JENDELA WORKER (WAR ROOM)
+   - Isi Data Penumpang (Nama & NIK).
+   - **Jam Booking**: Masukkan jam target war (misal: 00:00:01).
+   - **Jeda Spam (Detik)**:
+     * Input `0` : Kecepatan penuh (hati-hati 1 min cooldown).
+     * Input `1` : Jeda 1 detik (Aman).
+   - **Save Config**: `add to list(y/n)`. Pilih `y` biar besok tinggal load.
+   - **Countdown**: Bot akan DIAM menunggu jam target.
+   - **H-46 ACTION**: Tepat di jam target, bot akan SPAM SEARCHING. Begitu jadwal `106` (contoh) muncul -> Langsung BOOKING.
+
+6. LIST WORKER & RUN ALL
+   - Manager -> "2. List Worker".
+   - **Run All Workers**: Menjalankan SEMUA worker sekaligus.
+   - **Reset All**: Pilih nomor `99` untuk MENGHAPUS SEMUA daftar worker yang tersimpan.
+
+=== SELAMAT BERJUANG! ===

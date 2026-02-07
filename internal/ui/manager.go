@@ -30,7 +30,7 @@ func RunManager() {
 	// 1. Account Manager Loop
 	ACCOUNT_PICKER:
 	for {
-		utils.Eco(fmt.Sprintf("\n%s=== ACCOUNT MANAGER V1013 (LOGIC FIX) ===%s\n", utils.ColorPurple, utils.ColorReset), 0)
+		utils.Eco(fmt.Sprintf("\n%s=== ACCOUNT MANAGER ===%s\n", utils.ColorPurple, utils.ColorReset), 0)
 		fmt.Println("Pilih Akun:")
 		fmt.Println("")
 
@@ -166,7 +166,7 @@ func RunManager() {
 			// Validasi Tanggal (Masa Depan)
 			dateInput := PromptDateFuture(fmt.Sprintf("\n%stanggal (DD/MM/YYYY) :: %s", utils.ColorWhite, utils.ColorYellow))
 			
-			// H-46 Manual Train Input (Blind)
+			// H-45 Manual Train Input (Blind)
 			trainCode := PromptString(fmt.Sprintf("\n%skode kereta (Transporter No, e.g. 81, 284) :: %s", utils.ColorWhite, utils.ColorYellow))
 			trainClass := PromptString(fmt.Sprintf("%skelas (EKO/EKS/BIS)        :: %s", utils.ColorWhite, utils.ColorYellow))
 			trainSubClass := PromptString(fmt.Sprintf("%ssubkelas (A/C/Q/H/...)     :: %s", utils.ColorWhite, utils.ColorYellow))
@@ -232,6 +232,21 @@ func RunManager() {
 			// Give time for workers to suicide
 			time.Sleep(2 * time.Second)
 			
+			// Server-Side Logout (Crucial to prevent Error 333)
+			cookieBytes, err := ioutil.ReadFile("active_cookie.txt")
+			if err == nil && len(cookieBytes) > 0 {
+				fmt.Println("Signing out from server...")
+				wLogout := flow.NewWorker(0, *activeAccount, flow.TaskConfig{})
+				wLogout.SetCookie(strings.TrimSpace(string(cookieBytes)))
+				
+				if csrf, err := wLogout.GetCsrfToken(); err == nil {
+					wLogout.Signout(csrf)
+					fmt.Println("Server session terminated.")
+				} else {
+					fmt.Printf("Failed to get CSRF for logout: %v (Proceeding to local clear)\n", err)
+				}
+			}
+
 			// Cleanup
 			os.Remove("logout.lock")
 			os.Remove("active_cookie.txt") // Clear session

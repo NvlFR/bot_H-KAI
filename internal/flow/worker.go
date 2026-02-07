@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -362,11 +360,11 @@ func (w *Worker) RunSearchAndBookLoop() {
 				fmt.Printf("\r[WAITING] T-Minus: %s   ", utils.FormatDuration(remaining))
 				time.Sleep(1 * time.Second)
 			}
-			fmt.Println("\n[LAUNCH] GO GO GO!")
+			fmt.Println("\n[LAUNCH] GO!")
 		}
 	}
 
-	utils.Eco(fmt.Sprintf("\nWorker %s STARTED SNIPER MODE (H-46)\nTarget: %s (%s %s)\n", w.Config.WorkerName, w.Config.TrainCode, w.Config.TrainClass, w.Config.TrainSubClass), 0)
+	utils.Eco(fmt.Sprintf("\nWorker %s STARTED SNIPER MODE (H-45)\nTarget: %s (%s %s)\n", w.Config.WorkerName, w.Config.TrainCode, w.Config.TrainClass, w.Config.TrainSubClass), 0)
 
 	var target map[string]interface{}
 
@@ -425,9 +423,15 @@ func (w *Worker) RunSearchAndBookLoop() {
 			}
 			
 			// 2. Class (Skipped if Relaxed)
-			if !relaxFilters && w.Config.TrainClass != "" && !strings.EqualFold(tClass, w.Config.TrainClass) {
-				match = false
+			// Use HasPrefix to handle EKO vs EKONOMI, EKS vs EKSEKUTIF
+			if !relaxFilters && w.Config.TrainClass != "" {
+				tClassUpper := strings.ToUpper(tClass)
+				cfgClassUpper := strings.ToUpper(w.Config.TrainClass)
+				if !strings.HasPrefix(tClassUpper, cfgClassUpper) {
+					match = false
+				}
 			}
+			
 			// 3. SubClass (Skipped if Relaxed)
 			if !relaxFilters && w.Config.TrainSubClass != "" && !strings.EqualFold(tSub, w.Config.TrainSubClass) {
 				match = false
@@ -645,15 +649,9 @@ func (w *Worker) rotateCaller() {
 func WatchLogoutSignal() {
 	for {
 		if _, err := os.Stat("logout.lock"); err == nil {
-			fmt.Println("Logout signal received. Tabs closing...")
-			ppid := os.Getppid()
-			fmt.Printf("Logout signal received. Closing...\n")
-			
-			if runtime.GOOS == "windows" {
-				exec.Command("taskkill", "/F", "/PID", fmt.Sprintf("%d", ppid)).Run()
-			} else {
-				exec.Command("kill", "-9", fmt.Sprintf("%d", ppid)).Run()
-			}
+			fmt.Println("Logout signal received. Closing...")
+			// Do NOT kill parent. Manager manages itself.
+			// Just exit this worker process.
 			os.Exit(0)
 		}
 		time.Sleep(1 * time.Second)

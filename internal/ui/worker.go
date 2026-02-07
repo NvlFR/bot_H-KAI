@@ -115,7 +115,7 @@ func RunWorker(cfg flow.TaskConfig) {
 		fmt.Println("Background mode not fully implemented yet in OS. Running here...")
 	}
 
-	// 7. Start Spam (H-46 Mode: Search & Book Loop)
+	// 7. Start Spam (H-45 Mode: Search & Book Loop)
 	fmt.Printf("[%s] worker %s START SPAM SEARCH\n", time.Now().Format("15:04:05"), cfg.WorkerName)
 	worker.RunSearchAndBookLoop()
 	

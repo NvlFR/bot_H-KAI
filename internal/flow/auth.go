@@ -71,6 +71,11 @@ func (w *Worker) performLogin(csrf string, retry int) error {
 	data := url.Values{}
 	data.Set("username", w.Account.Username)
 	data.Set("password", w.Account.Password)
+	if retry > 0 {
+		// Attempt to force login or kill previous session
+		data.Set("force", "1")
+		data.Set("confirm", "1") // Just in case
+	}
 
 	headers := w.Headers(true, "", csrf)
 
