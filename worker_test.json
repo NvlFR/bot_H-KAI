@@ -1,0 +1,30 @@
+{
+  "Config": {
+    "Origin": "PSE",
+    "Destination": "KT",
+    "Date": "15/03/2026",
+    "AdultQuantity": 1,
+    "InfantQuantity": 0,
+    "Delay": 1,
+    "TrainCode": "81",
+    "TrainClass": "eko",
+    "TrainSubClass": "c",
+    "Email": "botolbarokah@gmail.com",
+    "WorkerName": "test",
+    "ScheduleTime": "07:03:00",
+    "ChatID": "1189808234"
+  },
+  "Passengers": {
+    "CallerName": "mulyono",
+    "CallerPhone": "089082636454",
+    "CallerEmail": "botolbarokah@gmail.com",
+    "Adults": [
+      {
+        "Name": "adacnca",
+        "Identity": "1234123412341234"
+      }
+    ],
+    "Infants": null
+  },
+  "TargetTime": "07:03:00"
+}

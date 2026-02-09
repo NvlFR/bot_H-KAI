@@ -28,9 +28,16 @@ func RunManager() {
 	var activeAccount *config.Account
 
 	// 1. Account Manager Loop
-	ACCOUNT_PICKER:
+ACCOUNT_PICKER:
 	for {
-		utils.Eco(fmt.Sprintf("\n%s=== ACCOUNT MANAGER ===%s\n", utils.ColorPurple, utils.ColorReset), 0)
+		pCfg := config.LoadProxyConfig()
+		pStatus := "OFF"
+		if pCfg.Enabled {
+			pStatus = "ON"
+		}
+
+		fmt.Printf("Proxy Status: %s\n", pStatus)
+		utils.Eco(fmt.Sprintf("%s=== ACCOUNT MANAGER ===%s\n", utils.ColorPurple, utils.ColorReset), 0)
 		fmt.Println("Pilih Akun:")
 		fmt.Println("")
 
@@ -42,9 +49,25 @@ func RunManager() {
 
 		fmt.Printf("%d. Tambah Akun Baru\n", newIdx)
 		fmt.Printf("%d. Reset Semua Akun\n", resetIdx)
+		fmt.Println("")
+		fmt.Println("[T] Setting Proxy")
+		fmt.Println("[N] Test Notif Telegram")
 
-		// Validated Choice 1..resetIdx
-		choice := PromptIntRange(fmt.Sprintf("   %sPilihan :: %s", utils.ColorYellow, utils.ColorReset), 1, resetIdx)
+		fmt.Printf("   %sPilihan :: %s", utils.ColorYellow, utils.ColorReset)
+		input := PromptString("")
+		input = strings.ToUpper(input)
+
+		if input == "T" {
+			promptProxySettings()
+			continue
+		}
+
+		if input == "N" {
+			promptTelegramTest(nil, pCfg) // No active account, prompt for one
+			continue
+		}
+
+		choice, _ := strconv.Atoi(input)
 
 		if choice == resetIdx {
 			// Confirmation
@@ -58,10 +81,10 @@ func RunManager() {
 		} else if choice == newIdx {
 			u := PromptString("   - username: ")
 			p := PromptString("   - password: ")
-			c := PromptString("   - chatid: ") // Assuming required? Or Optional? Let's say required for now based on legacy.
-			
+			c := PromptString("   - chatid: ")
+
 			// Auto email fallback
-			e := "botolbarokah@gmail.com" 
+			e := "botolbarokah@gmail.com"
 
 			accounts = append(accounts, config.Account{Username: u, Password: p, Email: e, ChatID: c})
 			config.SaveAccounts(accountsFile, accounts)
@@ -69,15 +92,15 @@ func RunManager() {
 			continue
 		} else if choice > 0 && choice <= len(accounts) {
 			activeAccount = &accounts[choice-1]
-			
+
 			// Check for existing session
 			cookieBytes, err := ioutil.ReadFile("active_cookie.txt")
 			userBytes, err2 := ioutil.ReadFile("active_user.txt")
-			
+
 			if err == nil && len(cookieBytes) > 0 {
 				cookieStr := string(cookieBytes)
 				cookieStr = strings.TrimSpace(cookieStr)
-				
+
 				// Validate User Identity
 				if err2 == nil {
 					activeUser := strings.TrimSpace(string(userBytes))
@@ -89,10 +112,10 @@ func RunManager() {
 						goto FORCE_LOGIN
 					}
 				}
-				
-				wCheck := flow.NewWorker(0, *activeAccount, flow.TaskConfig{})
+
+				wCheck := flow.NewWorker(0, *activeAccount, flow.TaskConfig{}, pCfg)
 				wCheck.SetCookie(cookieStr)
-				
+
 				fmt.Printf("[%s] Checking existing session... ", utils.ColorYellow)
 				if err := wCheck.CheckSession(); err == nil {
 					fmt.Printf("%sValid! Resuming...%s\n", utils.ColorGreen, utils.ColorReset)
@@ -100,17 +123,17 @@ func RunManager() {
 				}
 			}
 
-			FORCE_LOGIN:
+		FORCE_LOGIN:
 
 			// LOGIN LOGIC (Fallback)
-			worker := flow.NewWorker(0, *activeAccount, flow.TaskConfig{})
-			
+			worker := flow.NewWorker(0, *activeAccount, flow.TaskConfig{}, pCfg)
+
 			err = worker.Login()
 			if err != nil {
 				fmt.Printf("%sLogin Gagal: %v%s\n", utils.ColorRed, err, utils.ColorReset)
 				continue
 			}
-			
+
 			break // Go to Main Menu
 		}
 	}
@@ -120,11 +143,12 @@ func RunManager() {
 	fmt.Printf("%sinformasi: Anda saat ini berada di Tab Induk%s\n", utils.ColorYellow, utils.ColorReset)
 
 	for {
+		pCfg := config.LoadProxyConfig()
 		utils.Eco(fmt.Sprintf("\n%s=== MENU UTAMA ===%s\n", utils.ColorPurple, utils.ColorReset), 0)
 		fmt.Println("1. add new worker")
 		fmt.Println("2. list worker")
 		fmt.Println("3. Logout")
-		
+
 		menuChoice := PromptIntRange(fmt.Sprintf("   %sPilih Menu (1-3): %s", utils.ColorYellow, utils.ColorReset), 1, 3)
 
 		switch menuChoice {
@@ -161,11 +185,13 @@ func RunManager() {
 
 			// Moved Email Input Here
 			inputEmail := PromptStringOptional(fmt.Sprintf("%sEmail Pemesan (Default: %s) :: %s", utils.ColorWhite, activeAccount.Email, utils.ColorYellow))
-			if inputEmail == "" { inputEmail = activeAccount.Email }
+			if inputEmail == "" {
+				inputEmail = activeAccount.Email
+			}
 
 			// Validasi Tanggal (Masa Depan)
 			dateInput := PromptDateFuture(fmt.Sprintf("\n%stanggal (DD/MM/YYYY) :: %s", utils.ColorWhite, utils.ColorYellow))
-			
+
 			// H-45 Manual Train Input (Blind)
 			trainCode := PromptString(fmt.Sprintf("\n%skode kereta (Transporter No, e.g. 81, 284) :: %s", utils.ColorWhite, utils.ColorYellow))
 			trainClass := PromptString(fmt.Sprintf("%skelas (EKO/EKS/BIS)        :: %s", utils.ColorWhite, utils.ColorYellow))
@@ -186,7 +212,7 @@ func RunManager() {
 					workers = append(workers, f.Name())
 				}
 			}
-			
+
 			if len(workers) == 0 {
 				fmt.Println("No saved workers.")
 			} else {
@@ -196,12 +222,12 @@ func RunManager() {
 				}
 				fmt.Printf("%d. Run ALL Workers\n", len(workers)+1)
 				fmt.Printf("99. Reset All (Delete All Workers)\n")
-				
+
 				// Validate List Choice
 				// Range is complicated: 1..len(workers), len+1, and 99.
 				// PromptInt is safest, check manually
 				idx := PromptInt(fmt.Sprintf("   %sPilih :: %s", utils.ColorYellow, utils.ColorReset))
-				
+
 				if idx == len(workers)+1 {
 					// RUN ALL
 					for _, f := range workers {
@@ -223,22 +249,22 @@ func RunManager() {
 					fmt.Printf("%sInvalid Selection!%s\n", utils.ColorRed, utils.ColorReset)
 				}
 			}
-			
+
 		case 3:
 			// Logout - Broadcasting Shutdown Signal
 			fmt.Println("Broadcasting exit signal to all workers...")
 			ioutil.WriteFile("logout.lock", []byte("shutdown"), 0644)
-			
+
 			// Give time for workers to suicide
 			time.Sleep(2 * time.Second)
-			
+
 			// Server-Side Logout (Crucial to prevent Error 333)
 			cookieBytes, err := ioutil.ReadFile("active_cookie.txt")
 			if err == nil && len(cookieBytes) > 0 {
 				fmt.Println("Signing out from server...")
-				wLogout := flow.NewWorker(0, *activeAccount, flow.TaskConfig{})
+				wLogout := flow.NewWorker(0, *activeAccount, flow.TaskConfig{}, pCfg)
 				wLogout.SetCookie(strings.TrimSpace(string(cookieBytes)))
-				
+
 				if csrf, err := wLogout.GetCsrfToken(); err == nil {
 					wLogout.Signout(csrf)
 					fmt.Println("Server session terminated.")
@@ -252,11 +278,11 @@ func RunManager() {
 			os.Remove("active_cookie.txt") // Clear session
 			os.Remove("active_user.txt")   // Clear user binding
 			fmt.Println("Berhasil Logout. Tabs closed.")
-			
+
 			// Return to Account Picker
 			// We can't easily break 2 loops from switch without label or flag.
 			// Let's use goto/label or return to restart RunManager?
-			// RunManager is a function. If we return, main exits? 
+			// RunManager is a function. If we return, main exits?
 			// Check main.go first. Assuming main calls RunManager once.
 			// Better use label.
 			goto ACCOUNT_PICKER
@@ -265,18 +291,35 @@ func RunManager() {
 }
 
 func spawnLoader(jsonFile string) {
+	pCfg := config.LoadProxyConfig()
+
 	// Get safe binary path
 	bin, err := os.Executable()
 	if err != nil {
 		bin = "./bot_app"
-		if runtime.GOOS == "windows" { bin = "bot_app.exe" }
+		if runtime.GOOS == "windows" {
+			bin = "bot_app.exe"
+		}
+	}
+
+	args := []string{"-load", jsonFile}
+	if pCfg.Enabled {
+		args = append(args,
+			"-proxy-host", pCfg.Host,
+			"-proxy-port", pCfg.Port,
+			"-proxy-user", pCfg.Username,
+			"-proxy-pass", pCfg.Password,
+			"-proxy-proto", pCfg.Protocol,
+		)
 	}
 
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd", "/C", "start", "Worker "+jsonFile, "cmd", "/k", bin, "-load", jsonFile)
+		runArgs := []string{"/C", "start", "Worker " + jsonFile, "cmd", "/k", bin}
+		runArgs = append(runArgs, args...)
+		cmd = exec.Command("cmd", runArgs...)
 	} else {
-		cmdStr := fmt.Sprintf("'%s' -load '%s'; exec bash", bin, jsonFile)
+		cmdStr := fmt.Sprintf("'%s' %s; exec bash", bin, strings.Join(args, " "))
 		if _, err := exec.LookPath("gnome-terminal"); err == nil {
 			cmd = exec.Command("gnome-terminal", "--", "bash", "-c", cmdStr)
 		} else {
@@ -287,11 +330,15 @@ func spawnLoader(jsonFile string) {
 }
 
 func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, email, chatid string) {
+	pCfg := config.LoadProxyConfig()
+
 	// Get safe binary path
 	bin, err := os.Executable()
 	if err != nil {
 		bin = "./bot_app"
-		if runtime.GOOS == "windows" { bin = "bot_app.exe" }
+		if runtime.GOOS == "windows" {
+			bin = "bot_app.exe"
+		}
 	}
 
 	args := []string{
@@ -309,6 +356,16 @@ func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, e
 		"-chatid", chatid,
 	}
 
+	if pCfg.Enabled {
+		args = append(args,
+			"-proxy-host", pCfg.Host,
+			"-proxy-port", pCfg.Port,
+			"-proxy-user", pCfg.Username,
+			"-proxy-pass", pCfg.Password,
+			"-proxy-proto", pCfg.Protocol,
+		)
+	}
+
 	var cmd *exec.Cmd
 
 	if runtime.GOOS == "windows" {
@@ -319,7 +376,7 @@ func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, e
 	} else {
 		// Linux: gnome-terminal or xterm
 		cmdStr := fmt.Sprintf("'%s' %s; exec bash", bin, strings.Join(args, " "))
-		
+
 		if _, err := exec.LookPath("gnome-terminal"); err == nil {
 			cmd = exec.Command("gnome-terminal", "--", "bash", "-c", cmdStr)
 		} else {
@@ -335,6 +392,99 @@ func spawnWorkerV2(name, org, des, date, adult, infant, code, class, subclass, e
 
 // Deprecated: spawnWorker (Old)
 func spawnWorker(tab, delay, email string) {
-    // ... kept for reference or removed
+	// ... kept for reference or removed
 }
 
+func promptProxySettings() {
+	for {
+		cfg := config.LoadProxyConfig()
+		status := "DISABLED"
+		if cfg.Enabled {
+			status = "ENABLED"
+		}
+
+		fmt.Printf("\n=== PROXY SETTINGS ===\n")
+		fmt.Printf("Status: %s\n", status)
+		fmt.Println("1. Toggle Proxy (ON/OFF)")
+		fmt.Println("2. Update Proxy Details")
+		fmt.Println("3. Kembali")
+
+		choice := PromptInt("Pilihan: ")
+
+		switch choice {
+		case 1:
+			cfg.Enabled = !cfg.Enabled
+			config.SaveProxyConfig(cfg)
+			fmt.Printf("Proxy %s.\n", func() string {
+				if cfg.Enabled {
+					return "Enabled"
+				}
+				return "Disabled"
+			}())
+		case 2:
+			cfg.Host = PromptString("Host Proxy: ")
+			cfg.Port = PromptString("Port Proxy: ")
+			// Validate internal port if needed, but PromptInt isn't used for string field.
+			// Let's use a temporary int to validate.
+			for {
+				if _, err := strconv.Atoi(cfg.Port); err == nil {
+					break
+				}
+				fmt.Println("Input harus berupa angka!")
+				cfg.Port = PromptString("Port Proxy: ")
+			}
+
+			cfg.Username = PromptString("Username Proxy: ")
+			cfg.Password = PromptString("Password Proxy: ")
+
+			rawType := PromptIntRange("Type (1: HTTP, 2: SOCKS5): ", 1, 2)
+			cfg.Protocol = "http"
+			if rawType == 2 {
+				cfg.Protocol = "socks5"
+			}
+
+			config.SaveProxyConfig(cfg)
+			fmt.Println("\nProxy Details Updated.")
+		case 3:
+			return
+		default:
+			fmt.Println("Pilihan tidak valid.")
+		}
+	}
+}
+
+func promptTelegramTest(acc *config.Account, pCfg config.ProxyConfig) {
+	fmt.Println("\n=== TEST NOTIF TELEGRAM ===")
+
+	targetChatID := ""
+	targetEmail := ""
+	if acc != nil {
+		targetChatID = acc.ChatID
+		targetEmail = acc.Email
+	}
+
+	if targetChatID == "" {
+		targetChatID = PromptString("Masukan Chat ID: ")
+	} else {
+		fmt.Printf("Default Chat ID: %s (Pencet Enter untuk pake ini)\n", targetChatID)
+		newID := PromptStringOptional("Bisa masukan ID lain: ")
+		if newID != "" {
+			targetChatID = newID
+		}
+	}
+
+	if targetEmail == "" {
+		targetEmail = "test@example.com"
+	}
+
+	// Create a dummy worker just for sending telegram
+	dummyAcc := config.Account{ChatID: targetChatID, Email: targetEmail}
+	w := flow.NewWorker(0, dummyAcc, flow.TaskConfig{WorkerName: "TEST_BOT"}, pCfg)
+
+	msg := fmt.Sprintf("✅ TEST NOTIFICATION DARI BOT!\n\nStatus Proxy: %v\nChat ID: %s\nJika anda menerima pesan ini, sistem notifikasi sudah BERJALAN.",
+		pCfg.Enabled, targetChatID)
+
+	fmt.Printf("Sedang mengirim ke %s...\n", targetChatID)
+	w.SendTelegram(msg)
+	fmt.Println("Pesan tes telah dikirim. Cek Telegram anda!")
+}

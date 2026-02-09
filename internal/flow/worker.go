@@ -66,9 +66,9 @@ type Passenger struct {
 	Identity string // NIK etc
 }
 
-func NewWorker(taskID int, acc config.Account, cfg TaskConfig) *Worker {
+func NewWorker(taskID int, acc config.Account, cfg TaskConfig, pCfg config.ProxyConfig) *Worker {
 	return &Worker{
-		Client:   network.NewClient(),
+		Client:   network.NewClient(pCfg),
 		Account:  acc,
 		TaskID:   taskID,
 		Config:   cfg,
@@ -400,7 +400,9 @@ func (w *Worker) RunSearchAndBookLoop() {
 			}
 			
 			// Print only if real error, not just empty
-			fmt.Printf("[%s] Search Error: %v\n", time.Now().Format("15:04:05"), err)
+			if !strings.Contains(err.Error(), "No schedule found!") {
+				fmt.Printf("[%s] Search Error: %v\n", time.Now().Format("15:04:05"), err)
+			}
 		}
 
 		for _, s := range schedules {
@@ -450,8 +452,8 @@ func (w *Worker) RunSearchAndBookLoop() {
 
 		// Not found yet
 		if !relaxFilters {
-			fmt.Printf("[%s] Searching Target... (Scanned %d trains) (Timeout in %.0fs)\n", 
-				time.Now().Format("15:04:05"), len(schedules), (5*time.Minute - time.Since(startTime)).Seconds())
+			fmt.Printf("[%s] Searching Target... (Scanned %d trains)\n", 
+				time.Now().Format("15:04:05"), len(schedules))
 		} else {
 			fmt.Printf("[%s] Searching (ANY CLASS)... (Scanned %d trains) - Retrying...\n", time.Now().Format("15:04:05"), len(schedules))
 		}
@@ -613,24 +615,24 @@ func (w *Worker) GetBookingCode(gdsCode string) string {
 }
 
 func (w *Worker) SendTelegram(msg string) {
-	// fmt.Printf("DEBUG: SendTelegram Triggered. Token: 702... ChatID: %s\n", w.Account.ChatID)
-	if w.Account.ChatID == "" { 
+	if w.Account.ChatID == "" {
 		fmt.Println("Warning: ChatID is EMPTY. Notification skipped.")
-		return 
+		return
 	}
 	token := "7029497078:AAEitqHNlHl6N3k-PkwdVeoR1fKrcq0MzeY"
-	
+	apiURL := "https://api.telegram.org/bot" + token + "/sendMessage"
+
 	data := url.Values{}
 	data.Set("chat_id", w.Account.ChatID)
 	data.Set("text", msg)
-	
-	resp, err := http.PostForm("https://api.telegram.org/bot"+token+"/sendMessage", data)
+
+	headers := map[string]string{
+		"Content-Type": "application/x-www-form-urlencoded",
+	}
+
+	_, err := w.Client.Request("POST", apiURL, headers, []byte(data.Encode()))
 	if err != nil {
 		fmt.Printf("Telegram Error: %v\n", err)
-	} else {
-		// body, _ := ioutil.ReadAll(resp.Body)
-		// fmt.Printf("Telegram Resp: %s\n", string(body))
-		resp.Body.Close()
 	}
 }
 

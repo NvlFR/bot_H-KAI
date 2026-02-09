@@ -1,0 +1,30 @@
+{
+  "Config": {
+    "Origin": "PSE",
+    "Destination": "CNP",
+    "Date": "20/02/2026",
+    "AdultQuantity": 1,
+    "InfantQuantity": 0,
+    "Delay": 3,
+    "TrainCode": "22",
+    "TrainClass": "eko",
+    "TrainSubClass": "c",
+    "Email": "botolbarokah@gmail.com",
+    "WorkerName": "adsacacc",
+    "ScheduleTime": "13:27:00",
+    "ChatID": "1189808234"
+  },
+  "Passengers": {
+    "CallerName": "rudi",
+    "CallerPhone": "080303302573",
+    "CallerEmail": "botolbarokah@gmail.com",
+    "Adults": [
+      {
+        "Name": "heysai",
+        "Identity": "1231231231231231"
+      }
+    ],
+    "Infants": null
+  },
+  "TargetTime": "13:27:00"
+}

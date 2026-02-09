@@ -13,7 +13,7 @@ import (
 	"bot_kai/pkg/utils"
 )
 
-func RunWorker(cfg flow.TaskConfig) {
+func RunWorker(cfg flow.TaskConfig, pCfg config.ProxyConfig) {
 	// Start Background Watcher for Auto-Close
 	go flow.WatchLogoutSignal()
 	
@@ -74,37 +74,33 @@ func RunWorker(cfg flow.TaskConfig) {
 
 	cfg.Delay = PromptInt("masukan jeda spam (detik, e.g. 0): ")
 	
-	saveList := "n"
-	if PromptYN("add to list?") { saveList = "y" }
 	// 6. Config Setup
 	cfg.ScheduleTime = targetTimeStr
 
-	if saveList == "y" {
-		state := struct{
-			Config flow.TaskConfig
-			Passengers flow.PassengerData
-			TargetTime string
-		}{
-			Config: cfg,
-			Passengers: passengers,
-			TargetTime: targetTimeStr,
-		}
-		
-		fName := fmt.Sprintf("worker_%s.json", cfg.WorkerName)
-		data, _ := json.MarshalIndent(state, "", "  ")
-		ioutil.WriteFile(fName, data, 0644)
-		fmt.Printf("saved to %s\n", cfg.WorkerName)
+	// Auto-save to list
+	state := struct {
+		Config     flow.TaskConfig
+		Passengers flow.PassengerData
+		TargetTime string
+	}{
+		Config:     cfg,
+		Passengers: passengers,
+		TargetTime: targetTimeStr,
 	}
 
+	fName := fmt.Sprintf("worker_%s.json", cfg.WorkerName)
+	data, _ := json.MarshalIndent(state, "", "  ")
+	ioutil.WriteFile(fName, data, 0644)
+	fmt.Printf("Worker saved as %s.json\n", cfg.WorkerName)
+
 	bgMode := "n"
-	if PromptYN("mau jalan di background?") { bgMode = "y" }
 	
 	// 5. Initialize Worker
 	// We need to load cookie
 	cookieBytes, _ := ioutil.ReadFile("active_cookie.txt")
 	cookieStr := string(cookieBytes)
 	acc := config.Account{Email: cfg.Email, ChatID: cfg.ChatID} // Dummy account struct with ChatID
-	worker := flow.NewWorker(1, acc, cfg)
+	worker := flow.NewWorker(1, acc, cfg, pCfg)
 	worker.SetCookie(cookieStr)
 	worker.Passengers = passengers
 
@@ -134,7 +130,7 @@ type Station struct {
 	City string `json:"city"`
 }
 
-func RunWorkerFromLoad(path string) {
+func RunWorkerFromLoad(path string, pCfg config.ProxyConfig) {
 	fmt.Printf("\n=== LOADING WORKER: %s ===\n", path)
 	
 	bytes, err := ioutil.ReadFile(path)
@@ -170,7 +166,7 @@ func RunWorkerFromLoad(path string) {
 		cfg.ScheduleTime = state.TargetTime
 	}
 
-	worker := flow.NewWorker(1, acc, cfg)
+	worker := flow.NewWorker(1, acc, cfg, pCfg)
 	worker.SetCookie(string(cookieBytes))
 	worker.Passengers = state.Passengers
 

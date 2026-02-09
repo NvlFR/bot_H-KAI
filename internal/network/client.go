@@ -9,8 +9,10 @@ import (
 	"io/ioutil"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"time"
 
+	"bot_kai/internal/config"
 	"bot_kai/pkg/utils"
 )
 
@@ -18,15 +20,29 @@ type Client struct {
 	HttpClient *http.Client
 }
 
-func NewClient() *Client {
+func NewClient(pCfg config.ProxyConfig) *Client {
 	jar, _ := cookiejar.New(nil)
 	
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	}
+
+	if pCfg.Enabled && pCfg.Host != "" {
+		proxyRaw := fmt.Sprintf("%s://%s:%s@%s:%s", pCfg.Protocol, pCfg.Username, pCfg.Password, pCfg.Host, pCfg.Port)
+		if pCfg.Username == "" {
+			proxyRaw = fmt.Sprintf("%s://%s:%s", pCfg.Protocol, pCfg.Host, pCfg.Port)
+		}
+		
+		proxyUrl, err := url.Parse(proxyRaw)
+		if err == nil {
+			transport.Proxy = http.ProxyURL(proxyUrl)
+		}
+	}
+
 	netClient := &http.Client{
-		Timeout: 120 * time.Second,
-		Jar:     jar,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // Mimic SSL_VERIFYPEER false
-		},
+		Timeout:   120 * time.Second,
+		Jar:       jar,
+		Transport: transport,
 	}
 
 	return &Client{
